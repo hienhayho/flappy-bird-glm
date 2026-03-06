@@ -1,0 +1,74 @@
+version: "3.8"
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: flappy_bird_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: password
+      MYSQL_DATABASE: flappy_bird
+      MYSQL_USER: flappy_user
+      MYSQL_PASSWORD: flappy_password
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mysqladmin",
+          "ping",
+          "-h",
+          "localhost",
+          "-u",
+          "root",
+          "-ppassword",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - flappy_bird_network
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: flappy_bird_backend
+    environment:
+      DATABASE_HOST: mysql
+      DATABASE_PORT: 3306
+      DATABASE_NAME: flappy_bird
+      DATABASE_USER: flappy_user
+      DATABASE_PASSWORD: flappy_password
+      SERVER_HOST: 0.0.0.0
+      SERVER_PORT: 8000
+    # No port mapping - backend is only accessible within the Docker network
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: >
+      sh -c "python -c 'import time; time.sleep(5)' && python init_db.py && uvicorn main:app --host 0.0.0.0 --port 8000"
+    networks:
+      - flappy_bird_network
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: flappy_bird_frontend
+    environment:
+      BACKEND_API_URL: http://backend:8000
+    # Frontend exposed on host port 3002
+    ports:
+      - "3002:3000"
+    depends_on:
+      - backend
+    networks:
+      - flappy_bird_network
+
+networks:
+  flappy_bird_network:
+    driver: bridge
+
+volumes:
+  mysql_data:
